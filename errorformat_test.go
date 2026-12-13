@@ -352,6 +352,20 @@ func TestNewEfm(t *testing.T) {
 			},
 		},
 		{
+			errorformat: `%m %%`,
+			cases: []matchCase{
+				{in: "50 %", want: &Match{M: "50"}},
+				{in: "50 %%", want: nil},
+			},
+		},
+		{
+			errorformat: `%*\s%l:%m%*[.!]`,
+			cases: []matchCase{
+				{in: " \t5:warning!", want: &Match{L: 5, M: "warning"}},
+				{in: "5:warning!", want: nil},
+			},
+		},
+		{
 			// windows
 			errorformat: `%f:%m`,
 			cases: []matchCase{
@@ -378,5 +392,26 @@ func TestNewEfm(t *testing.T) {
 					tt.errorformat, c.in, got, c.want)
 			}
 		}
+	}
+}
+
+func TestNewEfmRejectsTruncatedDirective(t *testing.T) {
+	tests := []struct {
+		name   string
+		format string
+	}{
+		{name: "percent", format: `%`},
+		{name: "percent after escape", format: `%%%`},
+		{name: "skip", format: `%*`},
+		{name: "empty unclosed class", format: `%*[`},
+		{name: "unclosed class", format: `%*[a-z`},
+		{name: "skip escape", format: `%*\`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if efm, err := NewEfm(tt.format); efm != nil || err == nil {
+				t.Errorf("NewEfm(%q) = %v, %v; want nil and a format error", tt.format, efm, err)
+			}
+		})
 	}
 }
