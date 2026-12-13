@@ -461,51 +461,57 @@ func NewEfm(errorformat string) (*Efm, error) {
 	var regpat bytes.Buffer
 	var efmp byte
 	var i = 0
-	var incefmp = func() {
+	advance := func() bool {
+		if i+1 >= len(errorformat) {
+			return false
+		}
 		i++
 		efmp = errorformat[i]
+		return true
 	}
 	efm := &Efm{}
 	regpat.WriteRune('^')
 	for ; i < len(errorformat); i++ {
 		efmp = errorformat[i]
 		if efmp == '%' {
-			incefmp()
+			if !advance() {
+				return nil, errors.New("E376: Incomplete % directive in format string")
+			}
 			// - do not support %>
 			if re, ok := fmtpattern[efmp]; ok {
 				regpat.WriteString(re)
 			} else if efmp == '*' {
-				incefmp()
-				if efmp == '[' || efmp == '\\' {
+				if !advance() {
+					return nil, errors.New("E375: Incomplete %* directive in format string")
+				}
+				switch efmp {
+				case '[': // %*[^a-z0-9] etc.
 					regpat.WriteByte(efmp)
-					if efmp == '[' { // %*[^a-z0-9] etc.
-						incefmp()
-						for efmp != ']' {
-							regpat.WriteByte(efmp)
-							if i == len(errorformat)-1 {
-								return nil, errors.New("E374: Missing ] in format string")
-							}
-							incefmp()
+					for efmp != ']' {
+						if !advance() {
+							return nil, errors.New("E374: Missing ] in format string")
 						}
 						regpat.WriteByte(efmp)
-					} else { // %*\D, %*\s etc.
-						incefmp()
-						regpat.WriteByte(efmp)
 					}
-					regpat.WriteRune('+')
-				} else {
+				case '\\': // %*\D, %*\s etc.
+					regpat.WriteByte(efmp)
+					if !advance() {
+						return nil, errors.New(`E375: Incomplete %*\ directive in format string`)
+					}
+					regpat.WriteByte(efmp)
+				default:
 					return nil, fmt.Errorf("E375: Unsupported %%%v in format string", string(efmp))
 				}
+				regpat.WriteRune('+')
 			} else if (efmp == '+' || efmp == '-') &&
 				i < len(errorformat)-1 &&
 				strchar("DXAEWICZGOPQ", errorformat[i+1]) {
 				if efmp == '+' {
 					efm.flagplus = true
-					incefmp()
-				} else if efmp == '-' {
+				} else {
 					efm.flagminus = true
-					incefmp()
 				}
+				advance()
 				efm.prefix = efmp
 			} else if strchar(`%\.^$?+[`, efmp) {
 				// regexp magic characters
@@ -521,7 +527,7 @@ func NewEfm(errorformat string) (*Efm, error) {
 			}
 		} else { // copy normal character
 			if efmp == '\\' && i < len(errorformat)-1 {
-				incefmp()
+				advance()
 			} else if strchar(`.+*()|[{^$`, efmp) { // escape regexp atoms
 				regpat.WriteRune('\\')
 			}
