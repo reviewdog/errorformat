@@ -183,13 +183,17 @@ func (e *Entry) Types() string {
 // will then be available through the Entry method. It returns false
 // when the scan stops by reaching the end of the input.
 func (s *Scanner) Scan() bool {
-	for s.source.Scan() {
+	// Return a buffered unmatched line before reading any more input.
+	for (s.mlpoped || s.qi.multiline) && s.source.Scan() {
 		line := s.source.Text()
 		status, fields := s.parseLine(line)
 		switch status {
 		case qffail:
 			continue
 		case qfendmultiline:
+			if s.mlpoped { // An ignored message may end without a pending entry.
+				continue
+			}
 			s.mlpoped = true
 			s.entry = s.qi.qflist[len(s.qi.qflist)-1]
 			return true
@@ -218,7 +222,7 @@ func (s *Scanner) Scan() bool {
 			qfl.Filename = s.qi.currfile
 		}
 		s.qi.qflist = append(s.qi.qflist, qfl)
-		if s.qi.multiline {
+		if s.qi.multiline || lastml != nil {
 			s.mlpoped = false // mark multiline entry is not poped
 			// if there is last multiline entry which isn't poped out yet, pop it out now.
 			if lastml != nil {
@@ -232,7 +236,7 @@ func (s *Scanner) Scan() bool {
 		s.entry = qfl
 		return true
 	}
-	// pop last not-ended multiline entry
+	// Flush a buffered line or an unfinished message at EOF.
 	if !s.mlpoped {
 		s.mlpoped = true
 		s.entry = s.qi.qflist[len(s.qi.qflist)-1]
@@ -286,7 +290,7 @@ func (s *Scanner) parseLineInternal(line string, i int) (qfstatus, *qffields) {
 			continue
 		}
 
-		if strchar("EWI", idx) {
+		if strchar("EWIN", idx) {
 			fields.etype = idx
 		}
 
@@ -354,7 +358,7 @@ func (s *Scanner) parseLineInternal(line string, i int) (qfstatus, *qffields) {
 			s.qi.multiignore = false
 		}
 	} else if !nomatch {
-		if strchar("AEWI", idx) {
+		if strchar("AEWIN", idx) {
 			s.qi.multiline = true    // start of a multi-line message
 			s.qi.multiignore = false // reset continuation
 		} else if strchar("CZ", idx) {
@@ -498,7 +502,7 @@ func NewEfm(errorformat string) (*Efm, error) {
 				}
 			} else if (efmp == '+' || efmp == '-') &&
 				i < len(errorformat)-1 &&
-				strchar("DXAEWICZGOPQ", errorformat[i+1]) {
+				strchar("DXAEWINCZGOPQ", errorformat[i+1]) {
 				if efmp == '+' {
 					efm.flagplus = true
 					incefmp()
@@ -513,7 +517,7 @@ func NewEfm(errorformat string) (*Efm, error) {
 			} else if efmp == '#' {
 				regpat.WriteRune('*')
 			} else {
-				if strchar("DXAEWICZGOPQ", efmp) {
+				if strchar("DXAEWINCZGOPQ", efmp) {
 					efm.prefix = efmp
 				} else {
 					return nil, fmt.Errorf("E376: Invalid %%%v in format string prefix", string(efmp))
