@@ -11,7 +11,7 @@ jobs:
           go-version: stable
       - run: go install ./cmd/errorformat/
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@v9.3.0
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16
           install-only: true
