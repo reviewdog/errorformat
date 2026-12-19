@@ -288,6 +288,59 @@ nexttext:
 	}
 }
 
+func TestScannerMultilineNotes(t *testing.T) {
+	efm, err := NewErrorformat([]string{
+		`%N%f:%l:%c: note: %m`, `%-Nskip: %m`, `%+Nkeep: %m`,
+		`%C  %m`, `%Zend %m`, `%E%f:%l:%c: error: %m`, `%f:%l: %m`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := efm.NewScanner(strings.NewReader(`skip: ignored
+  hidden
+end hidden
+foo.py:7:2: note: αβ
+  more
+end final
+keep: whole line
+  details
+skip: ignored after a note
+end hidden
+bar.py:8: ordinary
+bar.py:10:3: error: danger`))
+	var got []string
+	for s.Scan() {
+		got = append(got, s.Entry().String())
+	}
+	want := []string{
+		"foo.py|7 col 2 note| αβ\nmore\nfinal",
+		"| note| keep: whole line\ndetails",
+		"bar.py|8| ordinary",
+		"bar.py|10 col 3 error| danger",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestScannerNoteBeforeUnmatchedLine(t *testing.T) {
+	efm, err := NewErrorformat([]string{`%Nnote: %m`, `%C  %m`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := efm.NewScanner(strings.NewReader("note: message\n  detail\nother\n"))
+	if !s.Scan() || s.Entry().Type != 'N' || s.Entry().Text != "message\ndetail" {
+		t.Fatalf("expected the note, got %#v", s.Entry())
+	}
+	if !s.Scan() || s.Entry().Valid || s.Entry().Text != "other" {
+		t.Fatalf("expected the unmatched line, got %#v", s.Entry())
+	}
+	if s.Scan() {
+		t.Fatalf("unexpected entry: %#v", s.Entry())
+	}
+}
+
 func TestEntry_Types(t *testing.T) {
 	tests := []struct {
 		t    rune
