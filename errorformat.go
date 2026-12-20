@@ -186,13 +186,17 @@ func (e *Entry) Types() string {
 // occurred during scanning, except that if it was io.EOF, Err
 // will return nil.
 func (s *Scanner) Scan() bool {
-	for s.source.Scan() {
+	// Return a buffered unmatched line before reading any more input.
+	for (s.mlpoped || s.qi.multiline) && s.source.Scan() {
 		line := s.source.Text()
 		status, fields := s.parseLine(line)
 		switch status {
 		case qffail:
 			continue
 		case qfendmultiline:
+			if s.mlpoped { // An ignored message may end without a pending entry.
+				continue
+			}
 			s.mlpoped = true
 			s.entry = s.qi.qflist[len(s.qi.qflist)-1]
 			return true
@@ -221,7 +225,7 @@ func (s *Scanner) Scan() bool {
 			qfl.Filename = s.qi.currfile
 		}
 		s.qi.qflist = append(s.qi.qflist, qfl)
-		if s.qi.multiline {
+		if s.qi.multiline || lastml != nil {
 			s.mlpoped = false // mark multiline entry is not poped
 			// if there is last multiline entry which isn't poped out yet, pop it out now.
 			if lastml != nil {
@@ -235,7 +239,7 @@ func (s *Scanner) Scan() bool {
 		s.entry = qfl
 		return true
 	}
-	// pop last not-ended multiline entry
+	// Flush a buffered line or an unfinished message at EOF.
 	if !s.mlpoped {
 		s.mlpoped = true
 		s.entry = s.qi.qflist[len(s.qi.qflist)-1]
@@ -310,7 +314,7 @@ func (s *Scanner) parseLineInternal(line string, i int) (qfstatus, *qffields) {
 			continue
 		}
 
-		if strchar("EWI", idx) {
+		if strchar("EWIN", idx) {
 			fields.etype = idx
 		}
 
@@ -378,7 +382,7 @@ func (s *Scanner) parseLineInternal(line string, i int) (qfstatus, *qffields) {
 			s.qi.multiignore = false
 		}
 	} else if !nomatch {
-		if strchar("AEWI", idx) {
+		if strchar("AEWIN", idx) {
 			s.qi.multiline = true    // start of a multi-line message
 			s.qi.multiignore = false // reset continuation
 		} else if strchar("CZ", idx) {
@@ -485,51 +489,57 @@ func NewEfm(errorformat string) (*Efm, error) {
 	var regpat bytes.Buffer
 	var efmp byte
 	var i = 0
-	var incefmp = func() {
+	advance := func() bool {
+		if i+1 >= len(errorformat) {
+			return false
+		}
 		i++
 		efmp = errorformat[i]
+		return true
 	}
 	efm := &Efm{}
 	regpat.WriteRune('^')
 	for ; i < len(errorformat); i++ {
 		efmp = errorformat[i]
 		if efmp == '%' {
-			incefmp()
+			if !advance() {
+				return nil, errors.New("E376: Incomplete % directive in format string")
+			}
 			// - do not support %>
 			if re, ok := fmtpattern[efmp]; ok {
 				regpat.WriteString(re)
 			} else if efmp == '*' {
-				incefmp()
-				if efmp == '[' || efmp == '\\' {
+				if !advance() {
+					return nil, errors.New("E375: Incomplete %* directive in format string")
+				}
+				switch efmp {
+				case '[': // %*[^a-z0-9] etc.
 					regpat.WriteByte(efmp)
-					if efmp == '[' { // %*[^a-z0-9] etc.
-						incefmp()
-						for efmp != ']' {
-							regpat.WriteByte(efmp)
-							if i == len(errorformat)-1 {
-								return nil, errors.New("E374: Missing ] in format string")
-							}
-							incefmp()
+					for efmp != ']' {
+						if !advance() {
+							return nil, errors.New("E374: Missing ] in format string")
 						}
 						regpat.WriteByte(efmp)
-					} else { // %*\D, %*\s etc.
-						incefmp()
-						regpat.WriteByte(efmp)
 					}
-					regpat.WriteRune('+')
-				} else {
+				case '\\': // %*\D, %*\s etc.
+					regpat.WriteByte(efmp)
+					if !advance() {
+						return nil, errors.New(`E375: Incomplete %*\ directive in format string`)
+					}
+					regpat.WriteByte(efmp)
+				default:
 					return nil, fmt.Errorf("E375: Unsupported %%%v in format string", string(efmp))
 				}
+				regpat.WriteRune('+')
 			} else if (efmp == '+' || efmp == '-') &&
 				i < len(errorformat)-1 &&
-				strchar("DXAEWICZGOPQ", errorformat[i+1]) {
+				strchar("DXAEWINCZGOPQ", errorformat[i+1]) {
 				if efmp == '+' {
 					efm.flagplus = true
-					incefmp()
-				} else if efmp == '-' {
+				} else {
 					efm.flagminus = true
-					incefmp()
 				}
+				advance()
 				efm.prefix = efmp
 			} else if strchar(`%\.^$?+[`, efmp) {
 				// regexp magic characters
@@ -537,7 +547,7 @@ func NewEfm(errorformat string) (*Efm, error) {
 			} else if efmp == '#' {
 				regpat.WriteRune('*')
 			} else {
-				if strchar("DXAEWICZGOPQ", efmp) {
+				if strchar("DXAEWINCZGOPQ", efmp) {
 					efm.prefix = efmp
 				} else {
 					return nil, fmt.Errorf("E376: Invalid %%%v in format string prefix", string(efmp))
@@ -545,7 +555,7 @@ func NewEfm(errorformat string) (*Efm, error) {
 			}
 		} else { // copy normal character
 			if efmp == '\\' && i < len(errorformat)-1 {
-				incefmp()
+				advance()
 			} else if strchar(`.+*()|[{^$`, efmp) { // escape regexp atoms
 				regpat.WriteRune('\\')
 			}
