@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"sort"
 	"strings"
@@ -84,7 +83,7 @@ func main() {
 	opt := option{}
 	sarifOpt := writer.SarifOption{}
 	flag.StringVar(&opt.entryFmt, "f", "{{.String}}", "format template for -w=template")
-	flag.StringVar(&opt.writerFmt, "w", "template", "writer format (template|checkstyle|jsonl|sarif)")
+	flag.StringVar(&opt.writerFmt, "w", "template", "writer format (template|checkstyle|json|jsonl|sarif)")
 	flag.StringVar(&opt.name, "name", "", "defined errorformat name")
 	flag.BoolVar(&opt.list, "list", false, "list defined errorformats")
 	flag.StringVar(&sarifOpt.ToolName, "sarif.tool-name", "", "Tool name for Sarif writer format. Use -name flag if available.")
@@ -134,6 +133,8 @@ func run(r io.Reader, w io.Writer, efms []string, opt option, sarifOpt writer.Sa
 		ewriter = writer.NewTemplate(tmpl, w)
 	case "checkstyle":
 		ewriter = writer.NewCheckStyle(w)
+	case "json":
+		ewriter = writer.NewJSONArray(w)
 	case "jsonl":
 		ewriter = writer.NewJSONL(w)
 	case "sarif":
@@ -145,14 +146,6 @@ func run(r io.Reader, w io.Writer, efms []string, opt option, sarifOpt writer.Sa
 	default:
 		return fmt.Errorf("unknown writer: -w=%v", opt.writerFmt)
 	}
-	if ewriter, ok := ewriter.(writer.BufWriter); ok {
-		defer func() {
-			if err := ewriter.Flush(); err != nil {
-				log.Println(err)
-			}
-		}()
-	}
-
 	efm, err := errorformat.NewErrorformat(efms)
 	if err != nil {
 		return err
@@ -162,6 +155,9 @@ func run(r io.Reader, w io.Writer, efms []string, opt option, sarifOpt writer.Sa
 		if err := ewriter.Write(s.Entry()); err != nil {
 			return err
 		}
+	}
+	if buffered, ok := ewriter.(writer.BufWriter); ok {
+		return buffered.Flush()
 	}
 	return nil
 }
