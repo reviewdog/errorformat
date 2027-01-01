@@ -118,7 +118,7 @@ Flags:
   -sarif.tool-name string
         Tool name for Sarif writer format. Use -name flag if available.
   -w string
-        writer format (template|checkstyle|jsonl|sarif) (default "template")
+        writer format (template|checkstyle|json|jsonl|sarif) (default "template")
 ```
 
 ```
@@ -162,6 +162,16 @@ $ cat fmts/testdata/sbt.in | errorformat -name=sbt -w=jsonl
 {"filename":"/home/haya14busa/src/github.com/reviewdog/errorformat/fmts/testdata/resources/scala/scalac.scala","lnum":4,"col":15,"vcol":true,"nr":0,"pattern":"","text":"private val in object F is never used","type":119,"valid":true,"lines":["[warn] /home/haya14busa/src/github.com/reviewdog/errorformat/fmts/testdata/resources/scala/scalac.scala:4: private val in object F is never used","[warn]   private val unused = 1","[warn]               ^"]}
 {"filename":"/home/haya14busa/src/github.com/reviewdog/errorformat/fmts/testdata/resources/scala/scalac.scala","lnum":5,"col":15,"vcol":true,"nr":0,"pattern":"","text":"private method in object F is never used","type":119,"valid":true,"lines":["[warn] /home/haya14busa/src/github.com/reviewdog/errorformat/fmts/testdata/resources/scala/scalac.scala:5: private method in object F is never used","[warn]   private def unusedF = {}","[warn]               ^"]}
 ```
+
+### JSON array or JSON Lines
+
+Use `-w=json` when a downstream tool expects one JSON document. For example,
+`errorformat -name=sbt -w=json < build.log | jq 'map(.filename) | unique'`
+lists the files in a report. Empty input produces `[]`.
+
+Use `-w=jsonl` to process one diagnostic per line. Both formats contain
+the same entry fields in input order; the array writer does not need to hold
+the entire report in memory.
 
 ### SARIF Support (experimental)
 
