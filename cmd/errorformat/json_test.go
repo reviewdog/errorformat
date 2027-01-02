@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -64,5 +65,34 @@ func TestRunJSONReturnsFinalWriteError(t *testing.T) {
 		if err != want {
 			t.Errorf("input %q: got %v; want %v", in, err, want)
 		}
+	}
+}
+
+func TestRunReturnsScanError(t *testing.T) {
+	in := "a.go:1: first\nb.go:2: " + strings.Repeat("x", bufio.MaxScanTokenSize) + "\nc.go:3: last"
+	for _, format := range []string{"template", "checkstyle", "json", "jsonl", "sarif"} {
+		t.Run(format, func(t *testing.T) {
+			var out bytes.Buffer
+			opt := option{entryFmt: "{{.String}}", writerFmt: format}
+			err := run(strings.NewReader(in), &out, []string{"%f:%l: %m"}, opt, writer.SarifOption{ToolName: "test"})
+			if !errors.Is(err, bufio.ErrTooLong) {
+				t.Errorf("got error %v; want %v", err, bufio.ErrTooLong)
+			}
+			switch format {
+			case "json":
+				// The array must stay open so that it is not mistaken for a complete report.
+				if !strings.HasPrefix(out.String(), "[{") || json.Valid(out.Bytes()) {
+					t.Errorf("want an unterminated array, got %q", out.String())
+				}
+			case "checkstyle", "sarif":
+				if out.Len() != 0 {
+					t.Errorf("want no output, got %q", out.String())
+				}
+			default:
+				if !strings.Contains(out.String(), "a.go") {
+					t.Errorf("entry before the long line is missing: %q", out.String())
+				}
+			}
+		})
 	}
 }

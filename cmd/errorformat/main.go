@@ -156,6 +156,11 @@ func run(r io.Reader, w io.Writer, efms []string, opt option, sarifOpt writer.Sa
 			return err
 		}
 	}
+	// Do not flush after a scan error, so that an incomplete result is not
+	// written as a complete document.
+	if err := s.Err(); err != nil {
+		return err
+	}
 	if buffered, ok := ewriter.(writer.BufWriter); ok {
 		return buffered.Flush()
 	}
