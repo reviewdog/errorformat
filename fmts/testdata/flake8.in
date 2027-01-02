@@ -29,3 +29,4 @@
 ./subfolder/queen_problem.py:40:11: E261 at least two spaces before inline comment
 ./subfolder/queen_problem.py:40:57: W292 no newline at end of file
 ./subfolder/syntax_error.py:1:4: E999 SyntaxError: invalid syntax
+foo bar/a.py:1:80: E501 line too long (144 > 79 characters)

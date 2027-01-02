@@ -483,6 +483,11 @@ func NewEfm(errorformat string) (*Efm, error) {
 			}
 			// - do not support %>
 			if re, ok := fmtpattern[efmp]; ok {
+				// In a standalone file:line format, allow spaces inside a path.
+				// Keep multiline prefixes, indentation and earlier locations distinct.
+				if i == 1 && strings.HasPrefix(errorformat, "%f:%l") {
+					re = `(?P<f>(?:[[:alpha:]]:)?(?:(?:\\ |[^ ])+?|[^[:space:]:][^:]*?))`
+				}
 				regpat.WriteString(re)
 			} else if efmp == '*' {
 				if !advance() {

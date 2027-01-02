@@ -13,3 +13,5 @@ writer/template_test.go:12:10: Error return value of `w.Write` is not checked (e
 writer/template_test.go:25:10: Error return value of `w.Write` is not checked (errcheck)
 		w.Write(e)
 		       ^
+a.go:1:2: E123 message
+	// see foo bar.go:7:11: W245 continuation

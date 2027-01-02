@@ -377,6 +377,12 @@ func TestNewEfm(t *testing.T) {
 			errorformat: `%f:%l:%c: %m`,
 			cases: []matchCase{
 				{
+					in:   `C:\Program Files\src\a.py:2:3: message: with spaces`,
+					want: &Match{F: `C:\Program Files\src\a.py`, L: 2, C: 3, M: "message: with spaces"},
+				},
+				{in: "main.go:7: see foo bar.go:2:3: detail", want: nil},
+				{in: "\t// see foo bar.go:7:11: W245 continuation", want: nil},
+				{
 					in: "golint.new.go:3:5: exported var V should have comment or be unexported",
 					want: &Match{
 						F: "golint.new.go",
@@ -395,6 +401,16 @@ func TestNewEfm(t *testing.T) {
 					in:   `\path\to\file:1:4: message`,
 					want: &Match{F: `\path\to\file`, L: 1, C: 4, M: "message"},
 				},
+			},
+		},
+		{
+			errorformat: `%f:%l: %m`,
+			cases: []matchCase{
+				{
+					in:   "src/目录 x/f.py:3: keep: 2",
+					want: &Match{F: "src/目录 x/f.py", L: 3, M: "keep: 2"},
+				},
+				{in: "    sample.rb:13: Replace with bar", want: nil},
 			},
 		},
 		{
